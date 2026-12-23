@@ -1775,3 +1775,51 @@ def test_optimize_a_vector_valued_function():
     gpo = GPOptimizer()
     gpo.optimize(func=f, search_space=np.array([[0., 1.]]), max_iter=2, training_method="local")
     assert gpo.multi_task_mode == "independent" and gpo.y_data.shape == (12, 2)
+
+
+def _thin_film_intensity(x):
+    """The hidden truth of a fictitious 10 mm x 10 mm thin film: a main peak near (7.1, 6.6),
+    a weaker decoy peak near (2.6, 3.0) and a faint diagonal band."""
+    x1, x2 = x[:, 0], x[:, 1]
+    main = np.exp(-((x1 - 7.1) ** 2 / 1.6 + (x2 - 6.6) ** 2 / 2.6))
+    decoy = 0.60 * np.exp(-((x1 - 2.6) ** 2 / 4.0 + (x2 - 3.0) ** 2 / 2.2))
+    band = 0.25 * np.exp(-(x2 - 0.5 * x1 - 5.5) ** 2 / 0.9)
+    return 0.05 + main + decoy + band
+
+
+def _thin_film_experiment(seed):
+    """A complete autonomous experiment: 16 starting measurements, then 20 chosen by gpCAM.
+    Returns the predicted and the true (position, height) of the maximum."""
+    bounds = np.array([[0., 10.], [0., 10.]])
+    # default kernel: signal variance, then one length scale (mm) per direction
+    hps_bounds = np.array([[0.001, 10.], [0.3, 30.], [0.3, 30.]])
+    noise_std = 0.02
+    rng = np.random.default_rng(seed)
+    np.random.seed(seed)  # training and ask() draw from numpy's global generator
+
+    def measure(x):
+        return _thin_film_intensity(x) + rng.normal(0., noise_std, len(x))
+
+    # A coarse 4 x 4 grid, not random points: 12 random ones can miss the main peak
+    # altogether, and ucb then settles on the decoy (2 of 16 seeds).
+    ticks = np.linspace(1.25, 8.75, 4)
+    x = np.array([[a, b] for a in ticks for b in ticks])
+    gpo = GPOptimizer(x, measure(x), noise_variances=np.full(len(x), noise_std ** 2))
+    gpo.train(hyperparameter_bounds=hps_bounds)
+    for i in range(20):
+        x_new = gpo.ask(bounds, acquisition_function="ucb")["x"]
+        gpo.tell(x_new, measure(x_new), noise_variances=np.full(len(x_new), noise_std ** 2))
+        if (i + 1) % 10 == 0:
+            gpo.train(hyperparameter_bounds=hps_bounds)
+    assert len(gpo.x_data) == 36
+
+    ticks = np.linspace(0., 10., 101)  # every 0.1 mm
+    grid = np.array([[a, b] for a in ticks for b in ticks])
+    mean, truth = gpo.posterior_mean(grid)["m(x)"], _thin_film_intensity(grid)
+    return (grid[np.argmax(mean)], np.max(mean)), (grid[np.argmax(truth)], np.max(truth))
+
+
+def test_autonomous_experiment_finds_the_known_maximum():
+    (x_found, y_found), (x_true, y_true) = _thin_film_experiment(seed=1)
+    assert np.linalg.norm(x_found - x_true) < 0.3  # mm
+    assert abs(y_found - y_true) < 0.05
