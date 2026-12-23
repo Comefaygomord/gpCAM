@@ -39,7 +39,8 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
           directory: ./coverage/reports/
           env_vars: OS, PYTHON
-          fail_ci_if_error: true
+          # only upstream has CODECOV_TOKEN; elsewhere a failed upload must not hide the tests' result
+          fail_ci_if_error: ${{ github.repository == 'lbl-camera/gpCAM' }}
           files: ./coverage.xml
           name: codecov-umbrella
           verbose: true
