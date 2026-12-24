@@ -4,8 +4,10 @@ import math
 import numpy as np
 from loguru import logger
 from hgdl.hgdl import HGDL
+from scipy.linalg import blas, lu_factor, lu_solve
 from scipy.optimize import differential_evolution as devo, minimize
-from scipy.stats import norm
+from scipy.special import ndtr
+from scipy.spatial import cKDTree
 from functools import partial
 import warnings
 
@@ -14,6 +16,27 @@ import warnings
 #: scoring each point on its own. Only these can express whether a batch is jointly
 #: informative, so only these can be optimized over subsets of a candidate list.
 SET_VALUED_ACQUISITION_FUNCTIONS = frozenset({"total correlation", "relative information entropy"})
+
+
+#: Acquisition functions that are smooth in x and score every point on its own, for which
+#: following the slope from a few good starts beats an evolutionary search.
+SMOOTH_ACQUISITION_FUNCTIONS = frozenset({"variance", "ucb", "lcb", "expected improvement",
+                                          "probability of improvement", "maximum", "minimum"})
+
+
+def default_optimization_method(acquisition_function, constraints=(), cost_function=None, vectorized=True):
+    """What ``ask(method=None)`` searches bounds with: ``"multistart"`` where the slope can be trusted,
+    else ``"global"``. Constraints, a cost function (travel times often jump) and the user's own
+    acquisition functions go to the differential evolution, which needs no smoothness."""
+    smooth = isinstance(acquisition_function, str) and acquisition_function in SMOOTH_ACQUISITION_FUNCTIONS
+    unconstrained = isinstance(constraints, (tuple, list)) and len(constraints) == 0
+    return "multistart" if smooth and unconstrained and cost_function is None and vectorized else "global"
+
+
+def _normal_pdf(z):
+    """The standard normal density. With scipy's ``ndtr`` for the distribution function it replaces
+    ``scipy.stats.norm``, whose argument handling took longer than the values themselves."""
+    return np.exp(-0.5 * np.square(z)) / math.sqrt(2.0 * math.pi)
 
 
 def _greedy_batch_from_candidates(func, candidates, n, acquisition_function):
@@ -62,7 +85,7 @@ def find_acquisition_function_maxima(gpo, acquisition_function, *,
                                      number_of_maxima_sought=1,
                                      input_set=None,
                                      input_set_dim=None,
-                                     optimization_method="global",
+                                     optimization_method=None,
                                      optimization_pop_size=20,
                                      optimization_max_iter=10,
                                      optimization_tol=1e-6,
@@ -100,6 +123,8 @@ def find_acquisition_function_maxima(gpo, acquisition_function, *,
                    cost_function=cost_function,
                    x_out=x_out)
     grad = partial(gradient, func=func)
+    if optimization_method is None:
+        optimization_method = default_optimization_method(acquisition_function, constraints, cost_function, vectorized)
 
     logger.debug("====================================")
     logger.debug(f"Finding acquisition function maxima via {optimization_method} method")
@@ -150,6 +175,13 @@ def find_acquisition_function_maxima(gpo, acquisition_function, *,
         candidates = sorted_candidates
         length = min(number_of_maxima_sought, len(candidates))
         opti, func_eval, opt_obj = np.asarray(candidates[0:length]), res[0:length], None
+
+    elif optimization_method == "multistart":
+        opti, func_eval = multistart(func, bounds, optimization_tol, optimization_pop_size,
+                                     max_iter=optimization_max_iter, x0=optimization_x0,
+                                     centers=_extreme_data(gpo, len(bounds))
+                                     if isinstance(gpo.x_data, np.ndarray) else None)
+        opti, func_eval = np.asarray(opti), np.asarray(func_eval)
 
     elif optimization_method == "global":
         opti, func_eval = differential_evolution(
@@ -325,7 +357,7 @@ def evaluate_gp_acquisition_function(x, acquisition_function, gpo, x_out):
             m = gpo.posterior_mean(x)["m(x)"]
             std = np.sqrt(gpo.posterior_covariance(x, variance_only=True)["v(x)"])
             last_best = np.max(gpo.y_data)
-            return norm.cdf((m - last_best) / (std + 1e-9))
+            return ndtr((m - last_best) / (std + 1e-9))
         elif acquisition_function == "total correlation":
             return -np.array([gpo.gp_total_correlation(x)["total correlation"]])
         elif acquisition_function == "expected improvement":
@@ -452,7 +484,7 @@ def _expected_improvement(imp, std):
     negative value.
     """
     z = imp / (std + 1e-9)
-    return np.maximum(imp * norm.cdf(z) + std * norm.pdf(z), 0.)
+    return np.maximum(imp * ndtr(z) + std * _normal_pdf(z), 0.)
 
 
 ##########################################################################
@@ -592,12 +624,15 @@ def _expected_max_of_affine(a, b):
     n = len(a)
     if n == 1:
         return float(a[0])
+    # plain Python floats: indexing arrays one element at a time is several times slower
+    a_list, b_list = a.tolist(), b.tolist()
     idx = [0]
-    z = [-np.inf]                       # z[k] = left breakpoint of dominant line idx[k]
+    z = [-math.inf]                     # z[k] = left breakpoint of dominant line idx[k]
     for i in range(1, n):
+        a_i, b_i = a_list[i], b_list[i]
         while True:
             j = idx[-1]
-            zi = (a[j] - a[i]) / (b[i] - b[j])   # crossing of line j and line i (b[i]>b[j])
+            zi = (a_list[j] - a_i) / (b_i - b_list[j])   # crossing of line j and line i (b_i > b_j)
             if len(idx) > 1 and zi <= z[-1]:
                 idx.pop(); z.pop()               # line j never reaches the envelope
             else:
@@ -608,8 +643,8 @@ def _expected_max_of_affine(a, b):
     zr = np.concatenate([zl[1:], [np.inf]])
     # On (zl_k, zr_k) line k is the max; E[(a_k+b_k Z)1{zl<Z<zr}] uses
     # E[Z 1{alpha<Z<beta}] = phi(alpha) - phi(beta).
-    return float(np.sum(a * (norm.cdf(zr) - norm.cdf(zl))
-                        + b * (norm.pdf(zl) - norm.pdf(zr))))
+    return float(np.sum(a * (ndtr(zr) - ndtr(zl))
+                        + b * (_normal_pdf(zl) - _normal_pdf(zr))))
 
 
 def _jitter_cholesky(cov):
@@ -746,12 +781,13 @@ def _nei_increment(x, gpo, state, x_out):
     x = np.atleast_2d(np.asarray(x, dtype=float))
     X, L, Z, M = state["x"], state["L"], state["Z"], state["M"]
     _, _, mu_cand, var_cand, cross = _scalarized_blocks(gpo, X, x, x_out)
-    W = np.linalg.solve(L, cross)                            # (m, N)
-    cond_mean = mu_cand[:, None] + W.T @ Z[:len(X)]          # (N, K)
+    # scipy's BLAS, as in the posterior: numpy has its own, and their threads slow each other down
+    W = lu_solve(lu_factor(L), cross)                        # (m, N)
+    cond_mean = mu_cand[:, None] + blas.dgemm(1.0, W, Z[:len(X)], trans_a=True)   # (N, K)
     cond_var = var_cand - np.sum(W**2, axis=0)               # (N,)
     std = np.sqrt(np.maximum(cond_var, 1e-12))               # (N,)
     gamma = (cond_mean - M[None, :]) / std[:, None]
-    ei = std[:, None] * (gamma * norm.cdf(gamma) + norm.pdf(gamma))
+    ei = std[:, None] * (gamma * ndtr(gamma) + _normal_pdf(gamma))
     return np.maximum(np.mean(ei, axis=1), 0.)
 
 
@@ -928,6 +964,61 @@ def differential_evolution(func,
                maxiter=max_iter, popsize=popsize, polish=False, disp=disp, constraints=constraints,
                vectorized=vectorized, updating=updating)
     return [list(res["x"])], list([res["fun"]])
+
+
+def _basin_starts(points, values, lower, width, n):
+    """The ``n`` lowest of the points that are lower than all their nearest neighbors, so that the
+    starts lie in different basins instead of all in the best one; then the lowest others."""
+    unit = (points - lower) / width
+    neighbors = cKDTree(unit).query(unit, k=min(2 * points.shape[1] + 3, len(points)))[1]
+    not_a_minimum = np.any(values[neighbors] < values[:, None], axis=1)
+    return np.lexsort((values, not_a_minimum))[:n]
+
+
+def _extreme_data(gpo, dim, n=5):
+    """The input points of the ``n`` highest and the ``n`` lowest observations (summed over the outputs)."""
+    x, y = np.asarray(gpo.x_data)[:, :dim], np.sum(np.asarray(gpo.y_data).reshape(len(gpo.x_data), -1), axis=1)
+    order = np.argsort(y)
+    return x[np.concatenate([order[:n], order[-n:]])]
+
+
+def multistart(func, bounds, tol, popsize, max_iter=20, x0=None, starts=4, centers=None):
+    """Minimize ``func``, which takes many points at once, by L-BFGS-B from several starts.
+
+    ``func`` is evaluated at ``16 * popsize`` random points, at ``x0`` and at 8 points close to each
+    of the ``centers`` (the peaks of expected improvement are narrow and next to the best data, where
+    uniform points miss them), and the best points of different basins become the starts. All starts advance together in one L-BFGS-B run on the
+    sum of their values: its gradient holds every start's own gradient, because the terms share
+    no variables, and one call of ``func`` returns the values and the forward differences of
+    all of them. Returns the best point as :func:`differential_evolution` does.
+    """
+    lower, upper = np.asarray(bounds, dtype=float).T
+    width, dim = np.where(upper > lower, upper - lower, 1.0), len(lower)
+    points = np.random.uniform(lower, upper, size=(16 * popsize, dim))
+    if centers is not None:
+        # distances from 0.1% to 10% of the width, evenly in their logarithm
+        offsets = np.random.normal(size=(len(centers), 8, dim)) * 10.0 ** np.random.uniform(-3, -1, (len(centers), 8, 1))
+        points = np.vstack([points, np.clip((centers[:, None] + offsets * width).reshape(-1, dim), lower, upper)])
+    if x0 is not None: points = np.vstack([np.clip(np.reshape(x0, (-1, dim)), lower, upper), points])
+    values = np.asarray(func(points)).reshape(len(points))
+    chosen = _basin_starts(points, values, lower, width, starts)
+    n = len(chosen)
+    scale = np.max(np.abs(values[chosen])) or 1.0      # the tolerances of L-BFGS-B are absolute for small values
+
+    def value_and_gradient(u):
+        x = lower + width * u.reshape(n, dim)
+        step = np.where(x + 1e-6 * width > upper, -1e-6, 1e-6)        # in units of the width, inside the bounds
+        moved = x[:, None] + (step * width)[:, :, None] * np.identity(dim)
+        f = np.asarray(func(np.vstack([x, moved.reshape(-1, dim)]))).reshape(-1) / scale
+        return np.sum(f[:n]), ((f[n:].reshape(n, dim) - f[:n, None]) / step).ravel()
+
+    u = minimize(value_and_gradient, ((points[chosen] - lower) / width).ravel(), jac=True, method="L-BFGS-B",
+                 bounds=[(0.0, 1.0)] * (n * dim), options={"maxiter": max_iter, "ftol": tol, "gtol": tol}).x
+    # a start whose own value got worse for the sake of the sum still counts with its first value
+    points = np.vstack([np.clip(lower + width * u.reshape(n, dim), lower, upper), points[chosen]])
+    values = np.concatenate([np.asarray(func(points[:n])).reshape(n), values[chosen]])
+    best = int(np.argmin(values))
+    return [list(points[best])], [float(values[best])]
 
 
 def acq_function_vectorization_wrapper(x, func=None, vectorized=False):

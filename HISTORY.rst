@@ -11,6 +11,20 @@ Unreleased
 * New ``agent_skills`` entry point (``gpcam = "gpcam.skills"``) lets agent hosts discover the
   skills: each subfolder of the entry point's package that contains a ``SKILL.md`` is a skill.
 
+Speed
+~~~~~
+
+* **ask() searches bounds with method="multistart" by default** for ``variance``, ``ucb``, ``lcb``,
+  ``expected improvement``, ``probability of improvement``, ``maximum`` and ``minimum`` without
+  constraints or a cost function: many random points and points next to the best data are evaluated,
+  and L-BFGS-B follows the slope from the best of different basins, all in one run. On 45 searches per
+  acquisition function in each of 2, 4 and 8 dimensions it took 1.6 to 4.6 times less time than the
+  differential evolution, and was closer to the maximum on average except for ``expected improvement`` in
+  2-D, where it missed the peak once. ``method="global"`` is the former default, still used for all else.
+* ``knowledge gradient`` and ``noisy expected improvement`` give the same values about 5 times faster:
+  the envelope of lines works on plain floats, ``scipy.special.ndtr`` replaces ``scipy.stats.norm``, and
+  matrix products use the BLAS library of the solves around them.
+
 Behavior change: ``ask(n > 1)``
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

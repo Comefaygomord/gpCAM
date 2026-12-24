@@ -320,7 +320,7 @@ result = gpo.ask(
 | `x_pending=P` | Points chosen but not yet measured, shape `(P, D)` (a list for non-Euclidean inputs): the batch is conditioned on them first. Works for `n=1` too. |
 | `vectorized=True` (default) | The acquisition function is called once with all candidate points, shape `(V, D)` — required for custom callables written against the contract above. |
 | `vectorized=False` | Candidates are evaluated one at a time (list of 1-D arrays). Used for non-vectorizable acquisition or non-Euclidean inputs. |
-| `method="global"\|"local"\|"hgdl"\|"hgdlAsync"` | Inner optimizer that searches for the argmax of the acquisition over `input_set`. `hgdl` requires `dask_client=`; `hgdlAsync` starts a background search and returns an `opt_obj` you can poll or `kill_client()`. |
+| `method=None\|"multistart"\|"global"\|"local"\|"hgdl"\|"hgdlAsync"` | Inner optimizer that searches for the argmax of the acquisition over `input_set`. The default (None) follows the slope from several starts (`"multistart"`) for `variance`, `ucb`, `lcb`, `expected improvement`, `probability of improvement`, `maximum` and `minimum`, and uses differential evolution (`"global"`) for everything else and whenever there are constraints or a cost function. `hgdl` requires `dask_client=`; `hgdlAsync` starts a background search and returns an `opt_obj` you can poll or `kill_client()`. |
 | `dask_client=client` | Distribute the inner optimization across Dask workers. |
 | `batch_size=B` | When candidates are a list, evaluate them in chunks of `B` on the cluster. |
 | `args={...}` | Updates `gpo.args` before evaluating the acquisition (`gp_optimizer_base.py:373, 536-537, 559`) — used by `"target probability"` (`{'a': lo, 'b': hi}`) and KG/NEI tuning keys. |
