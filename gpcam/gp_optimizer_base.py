@@ -334,8 +334,8 @@ class GPOptimizerBase(GP):
             ``'independent'`` and ``'kronecker'`` as well; (V, No) for ``'cartesian'``,
             np.nan where `y` is np.nan.
             Note: if no noise_variances are provided here, the noise_function
-            callable will be used; if the callable is not provided, the noise variances
-            will be set to `abs(np.mean(y_data)) / 100.0`. If
+            callable will be used; if the callable is not provided either, the default noise applies
+            (see `noise_variances` of the class). If
             noise covariances are required (correlated noise), make use of the noise_function.
             Only provide a noise function OR `noise_variances`, not both.
         append : bool, optional

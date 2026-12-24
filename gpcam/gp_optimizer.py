@@ -93,8 +93,9 @@ class GPOptimizer(GPOptimizerBase):
         A numpy array defining the uncertainties/noise in the
         ``y_data`` in form of a point-wise variance. Shape (V).
         Note: if no noise_variances are provided here, the noise_function
-        callable will be used; if the callable is not provided, the noise variances
-        will be set to ``abs(np.mean(y_data)) / 100.0``. If
+        callable will be used. If the callable is not provided either, the noise is one variance, the
+        same for all points: the last hyperparameter, learned by ``train``, if ``init_hyperparameters``, the kernel
+        and the prior mean are the defaults, else fixed at ``(0.01 * mean(|y_data|))**2``. If
         noise covariances are required (correlated noise), make use of the ``noise_function``.
         Only provide a noise function OR ``noise_variances``, not both.
         With ``multi_task_mode='cartesian'`` the shape is (V, No), one variance per observation,
@@ -194,9 +195,8 @@ class GPOptimizer(GPOptimizerBase):
         of the noise variances; with ``gradient_per_direction=True`` a 1d array of length N per
         direction. The matrix forms (len(hyperparameters) x N x N), or N x N per direction, are
         deprecated along with matrix-valued noise.
-        If None is provided, either
-        zeros are returned since the default noise function does not depend on
-        hyperparameters, or, if ``noise_function`` is provided but no noise function gradient,
+        If None is provided, either the exact derivatives of the default noise are used,
+        or, if ``noise_function`` is provided but no noise function gradient,
         a finite-difference approximation will be used.
         The same rules regarding ``gradient_per_direction`` as for the kernel definition apply here.
         That means the function will have an additional ``direction`` parameter.
