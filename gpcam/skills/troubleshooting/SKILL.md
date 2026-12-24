@@ -374,8 +374,8 @@ An overconfident model can have excellent RMSE.
 ### Results change between runs
 
 The default trainer draws its four extra starting points at random (fvgp 4.9:
-`method='local'` with `n_restarts=5`), and `method="global"` uses `differential_evolution`;
-both use NumPy's global generator, so seed `np.random.seed(...)` for repeatable fits.
+`method='local'` with `n_restarts=5`), and `ask()` draws random points
+(`method="multistart"`, `"global"`); both use NumPy's global generator, so seed `np.random.seed(...)` for repeatable fits.
 `method="mcmc"` takes `mcmc_seed=...` instead, and gives a posterior over hyperparameters
 rather than a point estimate (in `gpo.mcmc_info`). If fits differ in *quality*, not just in
 the last digits, a single local run is landing in different basins: keep the restarts

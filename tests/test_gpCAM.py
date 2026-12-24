@@ -11,6 +11,8 @@ from gpcam.kernels import *
 from dask.distributed import Client
 from distributed.utils_test import gen_cluster, client, loop, cluster_fixture, loop_in_thread, cleanup
 import copy
+from scipy.optimize import NonlinearConstraint
+import gpcam.surrogate_model as sm
 N = 20
 dim = 2
 
@@ -1823,3 +1825,52 @@ def test_autonomous_experiment_finds_the_known_maximum():
     (x_found, y_found), (x_true, y_true) = _thin_film_experiment(seed=1)
     assert np.linalg.norm(x_found - x_true) < 0.3  # mm
     assert abs(y_found - y_true) < 0.05
+
+
+def _smooth_gp(n=60, dim=2, seed=0):
+    rng = np.random.default_rng(seed)
+    x = rng.random((n, dim))
+    return GPOptimizer(x, np.sin(5 * x[:, 0]) + np.cos(4 * x[:, 1]), np.r_[1., np.full(dim, .4)],
+                       noise_variances=np.full(n, 1e-3))
+
+
+@pytest.mark.parametrize("acquisition", ["variance", "ucb", "lcb", "expected improvement"])
+def test_multistart_finds_what_a_long_global_search_finds(acquisition):
+    np.random.seed(0)
+    gp, bounds = _smooth_gp(), np.array([[0., 1.], [-1., 2.]])
+    found = gp.ask(bounds, acquisition_function=acquisition)
+    reference = gp.ask(bounds, acquisition_function=acquisition, method="global", max_iter=200, pop_size=40)
+    assert found["f_a(x)"][0] >= reference["f_a(x)"][0] - 1e-3 * abs(reference["f_a(x)"][0])
+    assert np.all(found["x"] >= bounds[:, 0]) and np.all(found["x"] <= bounds[:, 1])
+    np.testing.assert_allclose(gp.evaluate_acquisition_function(found["x"], acquisition_function=acquisition),
+                               found["f_a(x)"], rtol=1e-9)
+
+
+def test_default_search_method(monkeypatch):
+    used = []
+    for name in ("multistart", "differential_evolution"):
+        original = getattr(sm, name)
+        monkeypatch.setattr(sm, name, lambda *a, _n=name, _o=original, **k: (used.append(_n), _o(*a, **k))[1])
+    gp, bounds = _smooth_gp(), np.array([[0., 1.], [0., 1.]])
+    gp.ask(bounds, x0=np.array([0.5, 0.5]))
+    gp.ask(bounds, n=2, acquisition_function="ucb")
+    assert used == ["multistart"] * 3
+    used.clear()
+    gp.ask(bounds, method="global", max_iter=2)
+    gp.ask(bounds, acquisition_function=ac_func1, max_iter=2)
+    gp.ask(bounds, vectorized=False, max_iter=1, pop_size=2)
+    gp.ask(bounds, constraints=NonlinearConstraint(lambda x: x[:1] + x[1:], 0., 1.), max_iter=2)
+    gp.cost_function = lambda origin, x: 1. + np.abs(x - origin).sum(1)
+    gp.ask(bounds, position=np.zeros(2), max_iter=2)
+    assert used == ["differential_evolution"] * 5
+
+
+def test_multistart_edges():
+    np.random.seed(0)
+    # a constant function, a dimension without width, and no centers
+    x, f = sm.multistart(lambda p: np.zeros(len(p)), np.array([[0., 1.], [2., 2.]]), 1e-6, 5)
+    assert x[0][1] == 2. and f == [0.]
+    # starts in both basins: the narrow one is lower
+    def two(p): return -np.exp(-((p[:, 0] - .2) / .1) ** 2) - 1.5 * np.exp(-((p[:, 0] - .8) / .02) ** 2)
+    x, f = sm.multistart(two, np.array([[0., 1.]]), 1e-8, 20, max_iter=50)
+    np.testing.assert_allclose((x[0][0], f[0]), (.8, -1.5), atol=1e-4)

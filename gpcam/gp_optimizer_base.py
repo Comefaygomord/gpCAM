@@ -362,7 +362,7 @@ class GPOptimizerBase(GP):
             acquisition_function='variance',
             position=None,
             n=1,
-            method="global",
+            method=None,
             pop_size=20,
             max_iter=20,
             tol=1e-6,
@@ -501,13 +501,18 @@ class GPOptimizerBase(GP):
             latent function.
         method : str, optional
             A string defining the method used to find the maximum
-            of the acquisition function. Choose from `global`,
-            `local`, `hgdl`. HGDL is an in-house hybrid optimizer
-            that is comfortable on HPC hardware.
-            The default is `global`.
+            of the acquisition function over bounds. Choose from `multistart`, `global`,
+            `local`, `hgdl`. `multistart` evaluates many random points and points next to
+            the best data, and follows the slope from the best ones of different basins, all in one
+            L-BFGS-B run. `global` is a differential evolution, which needs no smoothness.
+            HGDL is an in-house hybrid optimizer that is comfortable on HPC hardware.
+            The default (None) is `multistart` for `variance`, `ucb`, `lcb`, `expected improvement`,
+            `probability of improvement`, `maximum` and `minimum` without constraints or a cost
+            function, where it is faster and on average closer to the maximum, else `global`.
         pop_size : int, optional
             An integer defining the number of individuals if `global`
-            is chosen as method. The default is 20. For
+            is chosen as method; `multistart` looks at 16 times as many random points.
+            The default is 20. For
             :py:mod:`hgdl` this will be overwritten
             by the `dask_client` definition.
         max_iter : int, optional
@@ -524,7 +529,7 @@ class GPOptimizerBase(GP):
             If your acquisition function is vectorized to return the
             solution to an array of inquiries as an array,
             this option makes the optimization faster if method = 'global'
-            is used. The default is True but will be set to
+            is used, and `multistart` needs it. The default is True but will be set to
             False if method is not global.
         info : bool, optional
             Print optimization information. The default is False.
@@ -729,7 +734,7 @@ class GPOptimizerBase(GP):
                  break_condition=None,
                  ask_max_iter=20,
                  ask_pop_size=20,
-                 method="global",
+                 method=None,
                  training_method="global",
                  training_max_iter=20
                  ):
@@ -781,8 +786,8 @@ class GPOptimizerBase(GP):
         ask_pop_size : int, optional
             Default=20. Population size of the global and hybrid optimizer.
         method : str, optional
-            Default=``global``. Method of optimization of the acquisition function.
-            One of ``global``, ``local``, ``hgdl``, matching :py:meth:`ask`.
+            Method of optimization of the acquisition function: ``multistart``, ``global``,
+            ``local`` or ``hgdl``. The default (None) chooses as :py:meth:`ask` does.
         training_method : str, optional
             Default=`global`. See :py:meth:`gpcam.GPOptimizer.train`
         training_max_iter : int, optional
