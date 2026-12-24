@@ -11,6 +11,14 @@ Unreleased
 * New ``agent_skills`` entry point (``gpcam = "gpcam.skills"``) lets agent hosts discover the
   skills: each subfolder of the entry point's package that contains a ``SKILL.md`` is a skill.
 
+Learned noise
+~~~~~~~~~~~~~
+
+* With an fvgp newer than 4.11.1, a ``GPOptimizer`` without noise, prior mean, kernel or
+  ``init_hyperparameters`` **learns the noise variance as one more hyperparameter, the last one**. Before, it was
+  fixed at ``(0.01 * mean(|y_data|))**2``. ``hyperparameters`` is one entry longer; ``hyperparameter_bounds``
+  without an entry for the noise keep it fixed, with a warning. No change in gpCAM's code; docs and skills updated.
+
 Speed
 ~~~~~
 

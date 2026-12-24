@@ -52,9 +52,9 @@ def my_noise(x, hyperparameters):
 |----------|----------|
 | Known, uniform noise | Use `noise_variances=np.full(N, sigma**2)` — no noise function needed |
 | Known per-point noise | Use `noise_variances=my_array` (`(N,)` or `(N, No)` in `"cartesian"` mode) |
-| Unknown uniform noise | Use a noise function with a learnable hyperparameter |
+| Unknown uniform noise | Learned by default with an all-default GP (last row); with a custom kernel or mean, use a noise function with a learnable hyperparameter |
 | Position-dependent noise | Use a noise function that depends on `x` |
-| No noise info at all | Don't provide either — gpCAM defaults to `(0.01 * mean|y|)²` |
+| No noise info at all | Don't provide either. With no custom kernel, mean or `init_hyperparameters`, one noise variance for all points is learned as the last hyperparameter; otherwise it is fixed at `(0.01 * mean|y|)²`, which is often far too small (fvgp up to 4.11.1: always fixed) |
 
 ## Hyperparameter Offset (`K`)
 
@@ -190,7 +190,7 @@ Noise hyperparameters occupy the trailing slice `hps[K + M :]` of the shared hyp
 
 - **Lower bound**: Never 0 — use `0.001` minimum (prevents singular matrices)
 - **Upper bound**: `10 * std(y_data)` — noise shouldn't be larger than the signal
-- **Initial value**: `0.01 * mean(|y_data|)` (gpCAM's own default)
+- **Initial value**: `0.01 * mean(|y_data|)` (the default noise standard deviation before training; square it for a variance)
 
 ## Important: noise_variances vs noise_function
 
