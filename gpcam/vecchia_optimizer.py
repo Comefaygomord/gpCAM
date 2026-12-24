@@ -134,7 +134,7 @@ class VecchiaGPOptimizer(GPOptimizerBase):
         It has one method of its own. Other arguments of ``GPOptimizer.train`` (``method``, ``n_restarts``, ...)
         are accepted, so that scripts run unchanged, and ignored with a warning.
         """
-        if ignored: warnings.warn(f"VecchiaGPOptimizer.train ignores {sorted(ignored)}.", stacklevel=2)
+        if ignored: warnings.warn(f"{type(self).__name__}.train ignores {sorted(ignored)}.", stacklevel=2)
         return self._model().train(hyperparameter_bounds=hyperparameter_bounds, max_iter=max_iter)
 
     def get_hyperparameters(self): return self._model().get_hyperparameters()
@@ -164,9 +164,8 @@ class VecchiaGPOptimizer(GPOptimizerBase):
         found = self._model().posterior_covariance(x_pred, variance_only=variance_only, add_noise=add_noise)
         return dict(found, x_out=None, **{"v_flat": found["v(x)"], "S_flat": found["S"]})
 
-    @staticmethod
-    def _single_output(x_out):
-        if x_out is not None: raise ValueError("x_out is for multi-task GPs; VecchiaGPOptimizer has one output.")
+    def _single_output(self, x_out):
+        if x_out is not None: raise ValueError(f"x_out is for multi-task GPs; {type(self).__name__} has one output.")
 
     def _posterior_blocks(self, x_ref, x_cand):
         """For ``knowledge gradient`` and ``noisy expected improvement``; see ``surrogate_model._scalarized_blocks``."""
@@ -197,7 +196,7 @@ _FROM_THE_POSTERIOR = {"rmse", "nrmse", "mae", "mape", "crps", "nlpd", "msll", "
 
 def _unavailable(name):
     def method(self, *args, **kwargs):
-        raise NotImplementedError(f"VecchiaGPOptimizer has no {name}; it needs the full covariance matrix or a "
+        raise NotImplementedError(f"{type(self).__name__} has no {name}; it needs the full covariance matrix or a "
                                   "feature of GPOptimizer. Use GPOptimizer.")
     method.__name__ = name
     method.__doc__ = "Not available here; use :py:class:`gpcam.GPOptimizer`."

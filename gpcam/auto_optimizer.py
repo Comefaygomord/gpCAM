@@ -3,6 +3,7 @@ from fvgp import GP
 
 from .gp_optimizer import GPOptimizer
 from .gp_optimizer_base import GPOptimizerBase
+from .inducing_optimizer import InducingGP, InducingGPOptimizer
 from .vecchia_optimizer import VecchiaGP, VecchiaGPOptimizer
 
 try:
@@ -11,7 +12,7 @@ except ImportError:  # pragma: no cover - depends on the installed fvgp
     choose_model = None
 
 # The optimizer for each class of model. A model of fvgp.model_choice is a candidate if its class is listed here.
-OPTIMIZERS = {GP: GPOptimizer, VecchiaGP: VecchiaGPOptimizer}
+OPTIMIZERS = {GP: GPOptimizer, VecchiaGP: VecchiaGPOptimizer, InducingGP: InducingGPOptimizer}
 
 COMPARE_AGAIN = 1.5     # compare the models again once there are this many times more points
 
