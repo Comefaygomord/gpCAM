@@ -4,7 +4,6 @@ import warnings
 
 import numpy as np
 from fvgp import GP
-from loguru import logger
 
 from .gp_optimizer_base import GPOptimizerBase
 
@@ -23,7 +22,7 @@ class VecchiaGPOptimizer(GPOptimizerBase):
     seconds where the dense GP takes minutes or runs out of memory. From a few thousand points on it is the faster
     choice; below that, and for anything not listed here, use ``GPOptimizer``.
 
-    Fixed: one output, an array of inputs, the Matern kernel with nu = 3/2 and one length scale per dimension, a
+    Fixed: one output, an array of inputs, a Matern kernel (nu = 3/2 or 5/2) with one length scale per dimension, a
     constant prior mean. The acquisition functions ``variance``, ``ucb``, ``lcb``, ``maximum``, ``minimum``,
     ``expected improvement``, ``probability of improvement``, ``target probability``, ``knowledge gradient``,
     ``noisy expected improvement`` and callables work, with cost functions and greedy batches. ``gradient``,
@@ -53,6 +52,8 @@ class VecchiaGPOptimizer(GPOptimizerBase):
         Settings of the acquisition functions, as for ``GPOptimizer``.
     seed : int, optional
         Seed of the random order in which the points are conditioned on each other.
+    nu : float, optional
+        Smoothness of the Matern kernel, 1.5 (default) or 2.5, for smooth functions.
 
     Attributes
     ----------
@@ -61,11 +62,11 @@ class VecchiaGPOptimizer(GPOptimizerBase):
     """
 
     def __init__(self, x_data=None, y_data=None, init_hyperparameters=None, noise_variances=None, neighbors=30,
-                 prediction_neighbors=200, cost_function=None, logging=False, args=None, seed=0):
+                 prediction_neighbors=200, cost_function=None, logging=False, args=None, seed=0, nu=1.5):
         if VecchiaGP is None:  # pragma: no cover - depends on the installed fvgp
             raise ImportError("VecchiaGPOptimizer needs a version of fvgp with fvgp.VecchiaGP.")
         self.model = None
-        self._settings = dict(neighbors=neighbors, prediction_neighbors=prediction_neighbors, seed=seed)
+        self._settings = dict(neighbors=neighbors, prediction_neighbors=prediction_neighbors, seed=seed, nu=nu)
         super().__init__(x_data, y_data, init_hyperparameters=init_hyperparameters,
                          noise_variances=noise_variances, cost_function=cost_function, logging=logging, args=args)
 
@@ -148,14 +149,32 @@ class VecchiaGPOptimizer(GPOptimizerBase):
         """See :py:meth:`fvgp.VecchiaGP.update_gp_data`; there is no factorization ``rank_n_update`` could spare."""
         self._model().update_gp_data(x_new, y_new, noise_variances_new, append=append)
 
-    def posterior_mean(self, x_pred, x_out=None):
-        """See :py:meth:`fvgp.VecchiaGP.posterior_mean`."""
-        return dict(self._model().posterior_mean(x_pred), x_out=None)
+    def posterior_mean(self, x_pred, x_out=None, exact=False):
+        """
+        See :py:meth:`fvgp.VecchiaGP.posterior_mean`. ``exact=True`` uses all the data, for a final map of the function;
+        ``ask()`` uses the nearest points.
+        """
+        self._single_output(x_out)
+        found = self._model().posterior_mean(x_pred, exact=exact)
+        return dict(found, x_out=None, **{"m(x)_flat": found["m(x)"]})
 
     def posterior_covariance(self, x_pred, x_out=None, variance_only=False, add_noise=False):
         """See :py:meth:`fvgp.VecchiaGP.posterior_covariance`."""
-        return dict(self._model().posterior_covariance(x_pred, variance_only=variance_only, add_noise=add_noise),
-                    x_out=None)
+        self._single_output(x_out)
+        found = self._model().posterior_covariance(x_pred, variance_only=variance_only, add_noise=add_noise)
+        return dict(found, x_out=None, **{"v_flat": found["v(x)"], "S_flat": found["S"]})
+
+    @staticmethod
+    def _single_output(x_out):
+        if x_out is not None: raise ValueError("x_out is for multi-task GPs; VecchiaGPOptimizer has one output.")
+
+    def _posterior_blocks(self, x_ref, x_cand):
+        """For ``knowledge gradient`` and ``noisy expected improvement``; see ``surrogate_model._scalarized_blocks``."""
+        return self._model().posterior_blocks(x_ref, x_cand)
+
+    def _ranking_mean(self, x):
+        """A cheaper posterior mean, good enough to say which data points are among the best."""
+        return self._model()._predict(np.asarray(x, dtype=float), self.model.neighbors)[0]
 
     def _copy_for_batch(self):
         """A copy whose prior mean stays when ``ask()`` adds pseudo-points."""

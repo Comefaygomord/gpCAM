@@ -521,7 +521,8 @@ def _reference_points(gpo, x_out, cap, rng):
         xr = np.asarray(_data_input_points(gpo), dtype=float)
     xr = np.unique(xr, axis=0)
     if len(xr) > cap:
-        mu = np.asarray(gpo.posterior_mean(xr, x_out=x_out)["m(x)"]).reshape(len(xr), -1).sum(axis=1)
+        if hasattr(gpo, "_ranking_mean"): mu = gpo._ranking_mean(xr)
+        else: mu = np.asarray(gpo.posterior_mean(xr, x_out=x_out)["m(x)"]).reshape(len(xr), -1).sum(axis=1)
         top = np.argsort(mu)[::-1][:(cap + 1) // 2]
         rest = np.setdiff1d(np.arange(len(xr)), top)
         rest = np.sort(rng.choice(rest, size=cap - len(top), replace=False))
@@ -585,6 +586,7 @@ def _scalarized_blocks(gpo, x_ref, x_cand, x_out):
     var_cand : (N,)   posterior variance at candidates
     cross    : (M, N) posterior covariance between reference points and candidates
     """
+    if hasattr(gpo, "_posterior_blocks"): return gpo._posterior_blocks(x_ref, x_cand)
     M, N = len(x_ref), len(x_cand)
     stack = np.vstack([x_ref, x_cand])
     mean = np.asarray(gpo.posterior_mean(stack, x_out=x_out)["m(x)"])

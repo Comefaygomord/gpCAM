@@ -19,6 +19,23 @@ Design experiments with tens of thousands to millions of data points using gpCAM
 - Have access to multiple CPU cores, GPUs, or a compute cluster
 - Willing to use compactly-supported kernels (Wendland)
 
+## Without a Cluster: VecchiaGPOptimizer
+
+For one output, a standard Matérn kernel and up to about 100,000 points on one computer, `VecchiaGPOptimizer`
+(needs an fvgp newer than 4.11.1) is much simpler and trains in seconds. It is an approximation: every point is
+conditioned on its nearest neighbors. No Dask, no hyperparameter bounds needed, the noise variance is learned.
+
+```python
+from gpcam import VecchiaGPOptimizer
+
+gpo = VecchiaGPOptimizer(x_data, y_data)     # nu=2.5 for smooth functions
+gpo.train()
+new = gpo.ask(bounds, acquisition_function="variance")["x"]
+```
+
+Hyperparameters: `[signal variance, length scale per dimension, noise variance]`. Custom kernels, means and noise
+functions, multi-task data and `"total correlation"` need `GPOptimizer`.
+
 ## Key Concepts
 
 gp2Scale uses:

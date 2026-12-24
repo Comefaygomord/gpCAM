@@ -1874,3 +1874,96 @@ def test_multistart_edges():
     def two(p): return -np.exp(-((p[:, 0] - .2) / .1) ** 2) - 1.5 * np.exp(-((p[:, 0] - .8) / .02) ** 2)
     x, f = sm.multistart(two, np.array([[0., 1.]]), 1e-8, 20, max_iter=50)
     np.testing.assert_allclose((x[0][0], f[0]), (.8, -1.5), atol=1e-4)
+
+
+# ---- VecchiaGPOptimizer: needs an fvgp with fvgp.VecchiaGP ------------------------------------------------
+
+try:
+    from fvgp import VecchiaGP
+except ImportError:
+    VecchiaGP = None
+needs_vecchia = pytest.mark.skipif(VecchiaGP is None, reason="this fvgp has no VecchiaGP")
+
+
+def _hill(x): return 2.0 - ((x - 0.6) ** 2).sum(axis=1)
+
+
+def _vecchia(n=60, noise=None, **kwargs):
+    from gpcam import VecchiaGPOptimizer
+    x = np.random.default_rng(0).random((n, 3))
+    hps = [0.5, 1.0, 1.0, 1.0] + ([1e-3] if noise is None else [])
+    return VecchiaGPOptimizer(x, _hill(x), init_hyperparameters=np.array(hps), noise_variances=noise, **kwargs)
+
+
+@needs_vecchia
+def test_vecchia_with_all_neighbors_scores_like_gpoptimizer():
+    noise = np.full(60, 1e-3)
+    gp = _vecchia(noise=noise, args={"a": 1.5, "b": 2.0})
+    dense = GPOptimizer(gp.x_data, gp.y_data, init_hyperparameters=np.array([0.5, 1.0, 1.0, 1.0]),
+                        noise_variances=noise, args={"a": 1.5, "b": 2.0})
+    x = np.random.default_rng(1).random((20, 3))
+    for name in ("variance", "ucb", "lcb", "maximum", "minimum", "expected improvement",
+                 "probability of improvement", "target probability"):
+        ours, theirs = (g.evaluate_acquisition_function(x, acquisition_function=name) for g in (gp, dense))
+        assert np.allclose(ours, theirs, rtol=1e-5, atol=1e-7), name
+    for name in ("knowledge gradient", "noisy expected improvement"):
+        ours, theirs = (g.evaluate_acquisition_function(x, acquisition_function=name) for g in (gp, dense))
+        assert np.allclose(ours, theirs, atol=2e-2 * np.max(np.abs(theirs))), name
+    for add_noise in (False, True):
+        ours, theirs = (g.posterior_covariance(x, add_noise=add_noise) for g in (gp, dense))
+        assert set(ours) == set(theirs)
+        assert np.allclose(ours["v_flat"], theirs["v_flat"]) and np.allclose(ours["S_flat"], theirs["S_flat"], atol=1e-3)
+    ours, theirs = gp.posterior_mean(x), dense.posterior_mean(x)
+    assert set(ours) == set(theirs) and np.allclose(ours["m(x)_flat"], theirs["m(x)_flat"])
+    assert np.allclose(gp.posterior_mean(x, exact=True)["m(x)"], theirs["m(x)"], atol=1e-3)
+    assert np.isclose(gp.rmse(x, _hill(x)), dense.rmse(x, _hill(x)), rtol=1e-3)
+    with pytest.raises(ValueError, match="one output"): gp.posterior_mean(x, x_out=np.array([0]))
+
+
+@needs_vecchia
+def test_vecchia_ask_tell_train():
+    from gpcam import VecchiaGPOptimizer
+    bounds = np.array([[0.0, 1.0]] * 3)
+    gp = VecchiaGPOptimizer(cost_function=None, nu=2.5)
+    assert gp.x_data is None and gp.y_data is None and gp.hyperparameters is None and gp.noise_variances is None
+    assert gp.input_space_dimension is None and isinstance(gp.get_data(), str)
+    x = np.random.default_rng(0).random((40, 3))
+    gp.tell(x, _hill(x))
+    assert gp.model.nu == 2.5 and gp.get_data()["measurement variances"].shape == (40,)
+    before = gp.log_likelihood()
+    with pytest.warns(UserWarning, match="ignores \\['method'\\]"): gp.train(method="mcmc")
+    assert gp.log_likelihood() > before
+    assert gp.log_likelihood(gp.get_hyperparameters()) == gp.log_likelihood()
+    for _ in range(3):
+        new = gp.ask(bounds, acquisition_function="expected improvement")["x"]
+        gp.tell(new, _hill(new))
+    assert len(gp.y_data) == 43 and np.max(gp.y_data) > 1.99
+    # the batch is chosen on a copy
+    batch = gp.ask(bounds, n=3, acquisition_function="ucb")
+    assert batch["x"].shape == (3, 3) and len(gp.y_data) == 43 and gp.model.prior_mean is None
+    gp.set_hyperparameters(gp.get_hyperparameters())
+    gp.set_args({"a": 1})
+    assert gp.args == {"a": 1} and not gp.gp2Scale and gp.output_num == 1 and gp.multi_task_mode is None
+    import pickle
+    again = pickle.loads(pickle.dumps(gp))
+    assert np.array_equal(again.posterior_mean(x)["m(x)"], gp.posterior_mean(x)["m(x)"])
+
+
+@needs_vecchia
+def test_vecchia_says_what_it_cannot_do():
+    gp = _vecchia()
+    with pytest.raises(NotImplementedError, match="gp_mutual_information"): gp.gp_mutual_information(gp.x_data)
+    with pytest.raises(NotImplementedError, match="full covariance"): gp.K
+    # above the cap, the reference points of the knowledge gradient are ranked by a cheaper mean
+    gp.set_args({"kg_reference_set_size": 20})
+    assert np.all(gp.evaluate_acquisition_function(gp.x_data[:3], acquisition_function="knowledge gradient") >= 0)
+
+
+def test_args_of_ask_reach_an_existing_gp():
+    """They used to be written where only a GP without data looks."""
+    x = np.linspace(0, 1, 12)[:, None]
+    gp = GPOptimizer(x, np.sin(5 * x[:, 0]), init_hyperparameters=np.array([1.0, 0.3]))
+    gp.evaluate_acquisition_function(x, acquisition_function="target probability", args={"a": 0.0, "b": 1.0})
+    assert gp.args == {"a": 0.0, "b": 1.0}
+    gp.ask(np.array([[0.0, 1.0]]), acquisition_function="target probability", args={"a": 0.5, "b": 1.0})
+    assert gp.args == {"a": 0.5, "b": 1.0}
