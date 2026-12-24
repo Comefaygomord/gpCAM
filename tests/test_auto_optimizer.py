@@ -20,6 +20,9 @@ def _data(n=60, seed=0):
     return x, _hill(x) + 1e-3 * np.random.default_rng(seed + 1).standard_normal(n)
 
 
+DENSE = ("gp", "tabular")      # dense GPs of fvgp's list; an older fvgp has the first one only
+
+
 def _cost(origin, x): return np.ones(len(x))
 
 
@@ -36,10 +39,10 @@ def test_loop_replaces_the_model(small):
     gp.tell(x, y)
     assert isinstance(gp.optimizer, GPOptimizer) and gp.model_name == "gp" and gp.choice is None
     gp.train()
-    assert "only model" in gp.choice.reason
+    assert isinstance(gp.optimizer, GPOptimizer) and gp.model_name in DENSE and gp.choice.reason
     new = gp.ask(BOUNDS, n=10)["x"]
     gp.tell(new, _hill(new))
-    assert gp.model_name == "gp"                                    # nothing changes outside train()
+    assert gp.model_name in DENSE                                   # nothing changes outside train()
     gp.train()
     assert isinstance(gp.optimizer, VecchiaGPOptimizer) and gp.model_name == "vecchia52"
     assert set(gp.choice.scores) == {"vecchia", "vecchia52"}
@@ -64,7 +67,7 @@ def test_compares_again_only_with_half_as_many_points_more(small):
     assert gp.choice is not first and np.array_equal(gp.noise_variances, np.full(100, 1e-6))
     gp.tell(x[:20], y[:20], noise_variances=np.full(20, 1e-6), append=False)
     gp.train()                                                      # other data, few of them
-    assert gp.model_name == "gp"
+    assert gp.model_name in DENSE
 
 
 def test_by_hand(small):
@@ -98,7 +101,7 @@ def test_optimize():
     def measure(x): return _hill(np.asarray(x).reshape(-1, 2)), np.full(len(np.asarray(x).reshape(-1, 2)), 1e-4)
     gp = AutoOptimizer()
     found = gp.optimize(func=measure, search_space=BOUNDS, max_iter=3, train_at=(12,))
-    assert len(found["trace x"]) == 13 and gp.model_name == "gp"
+    assert len(found["trace x"]) == 13 and gp.model_name in DENSE
 
 
 def test_settings_copies_and_pickles():
