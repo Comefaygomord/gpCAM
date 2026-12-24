@@ -64,6 +64,7 @@ available directly on any `GPOptimizer`/`fvGPOptimizer` instance and are listed 
   `plot_observed_vs_predicted` for a quick diagnostic plot.
 - **New kernels** — `bump` and `sle_kernel` (in addition to the existing library), all
   re-exported through `gpcam.kernels` and documented on the [Kernels](kernels.md) page.
+  `sle_kernel` is deprecated in the fvgp release after 4.11.1: use `fvgp.sle.SLEKernel` there.
 - **Linear-algebra modes** — the `linalg_mode` argument now accepts `CholInv`/`Inv`
   (the replacement for the removed `calc_inv` option) and preconditioned sparse solvers
   such as `sparseCGpre`/`sparseMINRESpre` for large gp2Scale problems.
