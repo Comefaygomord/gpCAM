@@ -296,7 +296,7 @@ class GPOptimizerBase(GP):
         """
         assert self.gp, "GP not yet initialized; tell() data!"
         if x_out is None: x_out = self.x_out
-        if args is not None: self._args = args
+        if args is not None: self.args = args
 
         if self.cost_function and origin is None:
             warnings.warn("Warning: For the cost function to be active, an origin has to be provided.")
@@ -613,7 +613,7 @@ class GPOptimizerBase(GP):
         logger.debug("acq func: {}", acquisition_function)
 
         assert self.gp, "GP not yet initialized; tell() data!"
-        if args is not None: self._args = args
+        if args is not None: self.args = args
         if x_out is None: x_out = self.x_out
         assert isinstance(vectorized, bool)
 

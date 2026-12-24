@@ -11,6 +11,19 @@ Unreleased
 * New ``agent_skills`` entry point (``gpcam = "gpcam.skills"``) lets agent hosts discover the
   skills: each subfolder of the entry point's package that contains a ``SKILL.md`` is a skill.
 
+Many points in many dimensions
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+* **New class VecchiaGPOptimizer**, for an fvgp newer than 4.11.1: ``ask()``, ``tell()`` and ``train()`` with
+  ``fvgp.VecchiaGP``, which conditions every point on its nearest neighbors. At 5000 points in 6 dimensions
+  training took 8 s and ``ask()`` 0.2 to 3 s on 4 cores. One output, a Matern kernel, a constant prior mean.
+
+Fixes
+~~~~~
+
+* ``args`` given to ``ask()`` or ``evaluate_acquisition_function()`` now reach the GP. Once it had data they were
+  written where nothing read them, so ``"target probability"`` ignored its bounds, for example.
+
 Learned noise
 ~~~~~~~~~~~~~
 

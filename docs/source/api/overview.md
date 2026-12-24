@@ -7,6 +7,7 @@
 gpOptimizer.md
 fvgpOptimizer.md
 transformedOptimizers.md
+vecchiaOptimizer.md
 gpMCMC.md
 kernels.md
 logging.md
@@ -16,6 +17,8 @@ gpCAM's main class is the [gpOptimizer](gpOptimizer.md), for single- and multi-t
 Gaussian processes and Bayesian optimization. It is capable of dealing with non-Euclidean
 input spaces and world-record-holding scaling of exact GPs. The
 [fvgpOptimizer](fvgpOptimizer.md), the multi-task class before 8.7, is deprecated.
+
+For many points in three or more dimensions there is the [VecchiaGPOptimizer](vecchiaOptimizer.md).
 
 These optimizer classes are a thin Bayesian-optimization layer on top of the
 [fvGP](https://fvgp.readthedocs.io) engine — most of the GP machinery (kernels,
