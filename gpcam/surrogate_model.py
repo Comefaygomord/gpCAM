@@ -6,7 +6,7 @@ from loguru import logger
 from hgdl.hgdl import HGDL
 from scipy.linalg import blas, lu_factor, lu_solve
 from scipy.optimize import differential_evolution as devo, minimize
-from scipy.special import ndtr
+from scipy.special import erfcx, ndtr
 from scipy.spatial import cKDTree
 from functools import partial
 import warnings
@@ -177,11 +177,16 @@ def find_acquisition_function_maxima(gpo, acquisition_function, *,
         opti, func_eval, opt_obj = np.asarray(candidates[0:length]), res[0:length], None
 
     elif optimization_method == "multistart":
-        opti, func_eval = multistart(func, bounds, optimization_tol, optimization_pop_size,
+        # EI underflows to 0 far from the incumbent, where its slope is gone; its logarithm has the same maxima
+        # (not with a cost, which divides the value itself)
+        is_ei = isinstance(acquisition_function, str) and acquisition_function == "expected improvement" and cost_function is None
+        searched = partial(func, acquisition_function=partial(_log_expected_improvement_at, x_out=x_out)) if is_ei else func
+        opti, func_eval = multistart(searched, bounds, optimization_tol, optimization_pop_size,
                                      max_iter=optimization_max_iter, x0=optimization_x0,
                                      centers=_extreme_data(gpo, len(bounds))
                                      if isinstance(gpo.x_data, np.ndarray) else None)
-        opti, func_eval = np.asarray(opti), np.asarray(func_eval)
+        opti = np.asarray(opti)
+        func_eval = np.asarray(func(opti)) if is_ei else np.asarray(func_eval)
 
     elif optimization_method == "global":
         opti, func_eval = differential_evolution(
@@ -361,10 +366,7 @@ def evaluate_gp_acquisition_function(x, acquisition_function, gpo, x_out):
         elif acquisition_function == "total correlation":
             return -np.array([gpo.gp_total_correlation(x)["total correlation"]])
         elif acquisition_function == "expected improvement":
-            m = gpo.posterior_mean(x)["m(x)"].reshape(len(x))
-            std = np.sqrt(gpo.posterior_covariance(x, variance_only=True)["v(x)"]).reshape(len(x))
-            last_best = np.max(gpo.y_data)
-            return _expected_improvement(m - last_best, std)
+            return _expected_improvement(*_improvement(x, gpo, None))
         elif acquisition_function == "knowledge gradient":
             return knowledge_gradient(x, gpo, x_out=None)
         elif acquisition_function == "noisy expected improvement":
@@ -413,20 +415,7 @@ def evaluate_gp_acquisition_function(x, acquisition_function, gpo, x_out):
             av_v = np.sum(v, axis=1)
             return -(av_m - 3.0 * np.sqrt(av_v))
         elif acquisition_function == "expected improvement":
-            # Scalarized to the task-summed objective g(x) = sum_t f(x, t), as ucb/lcb
-            # and knowledge gradient / noisy EI do.
-            m = np.sum(gpo.posterior_mean(x, x_out=x_out)["m(x)"].reshape(len(x), len(x_out)), axis=1)
-            v = gpo.posterior_covariance(x, x_out=x_out, variance_only=True)["v(x)"].reshape(len(x), len(x_out))
-            # Var(sum_t f) under task independence -- sqrt(sum of variances), not the
-            # sum of standard deviations (which assumes perfect correlation). Matches
-            # ucb/lcb above; `knowledge gradient` / `noisy expected improvement` get
-            # this exactly from the cross-task covariance at O((N*T)^2) cost.
-            std = np.sqrt(np.sum(v, axis=1))
-            # The incumbent must use the same scalarization as `m`: the best *task-summed*
-            # value. `np.max(gpo.y_data)` is a single (point, task) entry and is not
-            # comparable with a sum over tasks.
-            last_best = _incumbent_task_sum(gpo, x_out)
-            return _expected_improvement(m - last_best, std)
+            return _expected_improvement(*_improvement(x, gpo, x_out))
         elif acquisition_function == "knowledge gradient":
             return knowledge_gradient(x, gpo, x_out=x_out)
         elif acquisition_function == "noisy expected improvement":
@@ -467,6 +456,32 @@ def _incumbent_task_sum(gpo, x_out):
     return float(np.max(np.sum(m, axis=1)))
 
 
+def _improvement(x, gpo, x_out):
+    """Mean of f(x) minus the incumbent, and the std of f(x): what expected improvement is made of."""
+    if x_out is None:
+        m = gpo.posterior_mean(x)["m(x)"].reshape(len(x))
+        std = np.sqrt(gpo.posterior_covariance(x, variance_only=True)["v(x)"]).reshape(len(x))
+        return m - np.max(gpo.y_data), std
+    # Scalarized to the task-summed objective g(x) = sum_t f(x, t), as ucb/lcb
+    # and knowledge gradient / noisy EI do.
+    m = np.sum(gpo.posterior_mean(x, x_out=x_out)["m(x)"].reshape(len(x), len(x_out)), axis=1)
+    v = gpo.posterior_covariance(x, x_out=x_out, variance_only=True)["v(x)"].reshape(len(x), len(x_out))
+    # Var(sum_t f) under task independence -- sqrt(sum of variances), not the
+    # sum of standard deviations (which assumes perfect correlation). Matches
+    # ucb/lcb above; `knowledge gradient` / `noisy expected improvement` get
+    # this exactly from the cross-task covariance at O((N*T)^2) cost.
+    std = np.sqrt(np.sum(v, axis=1))
+    # The incumbent must use the same scalarization as `m`: the best *task-summed*
+    # value. `np.max(gpo.y_data)` is a single (point, task) entry and is not
+    # comparable with a sum over tasks.
+    last_best = _incumbent_task_sum(gpo, x_out)
+    return m - last_best, std
+
+
+def _log_expected_improvement_at(x, gpo, x_out=None):
+    return _log_expected_improvement(*_improvement(x, gpo, x_out))
+
+
 def _expected_improvement(imp, std):
     """Closed-form expected improvement from the improvement mean and its std.
 
@@ -485,6 +500,29 @@ def _expected_improvement(imp, std):
     """
     z = imp / (std + 1e-9)
     return np.maximum(imp * ndtr(z) + std * _normal_pdf(z), 0.)
+
+
+def _log_expected_improvement(imp, std):
+    """The logarithm of :func:`_expected_improvement`, accurate where that underflows to 0.
+
+    With ``z = imp / std``, EI = std * h(z) and h(z) = phi(z) + z Phi(z). For z < -1 the two terms of h
+    cancel, so phi is taken out: Phi(z) = phi(z) sqrt(pi/2) erfcx(-z / sqrt(2)) gives
+    log h = log phi(z) + log(1 + z sqrt(pi/2) erfcx(-z / sqrt(2))), whose last term tends to -2 log|z|,
+    used from z = -1e4 on. After Ament et al., "Unexpected Improvements to Expected Improvement for
+    Bayesian Optimization", 2023, https://arxiv.org/abs/2310.20708.
+    """
+    std = np.maximum(std, 1e-150)
+    z = np.asarray(imp / std, dtype=float)
+    log_h = np.empty_like(z)
+    near, far = z > -1.0, z < -1e4
+    middle = ~(near | far)
+    log_h[near] = np.log(_normal_pdf(z[near]) + z[near] * ndtr(z[near]))
+    log_phi = -0.5 * z * z - 0.5 * np.log(2.0 * np.pi)
+    m = z[middle]
+    log_h[middle] = log_phi[middle] + np.log1p(m * np.sqrt(0.5 * np.pi) * erfcx(-m / np.sqrt(2.0)))
+    log_h[far] = log_phi[far] - 2.0 * np.log(-z[far])
+    return log_h + np.log(std)
+
 
 
 ##########################################################################
