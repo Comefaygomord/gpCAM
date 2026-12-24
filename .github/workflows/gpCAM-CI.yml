@@ -45,6 +45,45 @@ jobs:
           name: codecov-umbrella
           verbose: true
 
+  # The matrix above uses the released fvgp. This job uses the master branch of the fvGP repository
+  # of the same owner, so that changes that are not on PyPI yet are tested together.
+  test-with-fvgp-master:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip setuptools
+          pip install -e .[tests]
+
+      # A fork without git tags gets version 0.1.dev, which gpCAM's requirement on fvgp refuses:
+      # give it the released version that pip just chose, marked "+master".
+      - name: Replace the released fvgp by the master branch
+        run: |
+          released=$(python -c "from importlib.metadata import version; print(version('fvgp'))")
+          SETUPTOOLS_SCM_PRETEND_VERSION="${released}+master" pip install "fvgp @ git+https://github.com/${{ github.repository_owner }}/fvGP@master"
+          pip check
+          python -c "from importlib.metadata import version; v = version('fvgp'); print(v); assert v.endswith('+master')"
+
+      - name: Run tests
+        run: pytest tests
+
+  # One check that stands for every test job: branch protection requires this name, so the
+  # list of Python versions can change without touching the repository settings.
+  tests-passed:
+    if: always()
+    needs: [test, test-with-fvgp-master]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail unless every test job succeeded
+        run: test "${{ needs.test.result }} ${{ needs.test-with-fvgp-master.result }}" = "success success"
+
   deploy:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
     needs: test
