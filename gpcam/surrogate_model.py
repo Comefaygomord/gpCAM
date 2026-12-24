@@ -825,6 +825,7 @@ def _greedy_copy(gpo):
             "Greedy batches are not available for gp2Scale GPs: they condition a copy of the "
             "GP on the picks, and a copy has no Dask client. Use batch_mode='joint' or "
             "'independent', or ask for one point at a time.")
+    if hasattr(gpo, "_copy_for_batch"): return gpo._copy_for_batch()     # not an fvgp.GP inside
     work = copy.deepcopy(gpo)
     snapshot = copy.deepcopy(work.data)
     prior, likelihood = work.prior, work.likelihood

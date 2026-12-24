@@ -9,9 +9,10 @@ from .gp_optimizer import GPOptimizer
 from .gp_optimizer import fvGPOptimizer
 from .gp_optimizer import LogGPOptimizer
 from .gp_optimizer import LogitGPOptimizer
+from .vecchia_optimizer import VecchiaGPOptimizer
 from .gp_mcmc import gpMCMC, ProposalDistribution
 
-__all__ = ['GPOptimizer', 'fvGPOptimizer', 'LogGPOptimizer', 'LogitGPOptimizer',
+__all__ = ['GPOptimizer', 'fvGPOptimizer', 'LogGPOptimizer', 'LogitGPOptimizer', 'VecchiaGPOptimizer',
            'gpMCMC', 'ProposalDistribution']
 
 logger.disable('gpcam')
