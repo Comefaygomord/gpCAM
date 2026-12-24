@@ -11,6 +11,15 @@ Unreleased
 * New ``agent_skills`` entry point (``gpcam = "gpcam.skills"``) lets agent hosts discover the
   skills: each subfolder of the entry point's package that contains a ``SKILL.md`` is a skill.
 
+Automatic choice of the model
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+* **New class AutoOptimizer**, for an fvgp newer than 4.11.1: ``ask()``, ``tell()`` and ``train()`` with the model
+  that suits the data. ``train()`` picks between the dense GP and ``VecchiaGPOptimizer`` with either of its kernels, by
+  the number of points and the memory and then by comparing predictions of held-out data
+  (``fvgp.choose_model``), and does so again as the data grow. ``AutoOptimizer(x, y, model="vecchia")`` chooses by hand;
+  ``GPOptimizer`` and the other classes are unchanged.
+
 Many points in many dimensions
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

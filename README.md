@@ -33,6 +33,8 @@ gpCAM [(gpcam.lbl.gov)](https://gpcam.lbl.gov/home) is an API and software desig
 
 For thousands to tens of thousands of points in three or more dimensions, `gpcam.VecchiaGPOptimizer` offers the same `ask`/`tell`/`train` loop on an approximation that trains in seconds ([docs](docs/source/api/vecchiaOptimizer.md)).
 
+`gpcam.AutoOptimizer` chooses the model for you, from the size of the data and by comparing predictions, and changes it as the data grow; `model="..."` chooses by hand ([docs](docs/source/api/autoOptimizer.md)). Both need an fvgp newer than 4.11.1.
+
 
 ## Usage
 
