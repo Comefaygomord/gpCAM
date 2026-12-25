@@ -108,8 +108,10 @@ class GPOptimizer(GPOptimizerBase):
         will be particularly important. In that case, the default Wendland kernel will be computed on
         the cpu or the gpu which will significantly change the compute time depending on the compute
         architecture.
-    kernel_function : Callable, optional
-        A symmetric positive definite covariance function (a kernel)
+    kernel_function : Callable or str, optional
+        ``"tabular"`` (needs an fvgp newer than 4.11.1) is a kernel for irregular data: inputs of different kinds,
+        skewed or with few distinct values, and outputs with steps. See :py:class:`fvgp.tabular.TabularKernel`.
+        Otherwise a symmetric positive definite covariance function (a kernel)
         that calculates the covariance between
         data points. It is a function of the form k(x1,x2,hyperparameters, [args]).
         ``args`` is optional and is used to make :py:attr:`fvgp.GP.args` available.
