@@ -19,6 +19,8 @@ Automatic choice of the model
   ``InducingGPOptimizer``, by the number of points and the memory and then by comparing predictions of held-out data
   (``fvgp.choose_model``), and does so again as the data grow. ``AutoOptimizer(x, y, model="vecchia")`` chooses by hand;
   ``GPOptimizer`` and the other classes are unchanged.
+* With the same fvgp, ``AutoOptimizer.train()`` goes on from the hyperparameters that the comparison of the models found,
+  instead of training the chosen one from the beginning.
 
 Smooth functions and many dimensions
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
