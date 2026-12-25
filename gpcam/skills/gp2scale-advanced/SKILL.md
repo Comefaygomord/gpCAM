@@ -36,7 +36,10 @@ new = gpo.ask(bounds, acquisition_function="variance")["x"]
 Hyperparameters: `[signal variance, length scale per dimension, noise variance]`. Custom kernels, means and noise
 functions, multi-task data and `"total correlation"` need `GPOptimizer`.
 
-`AutoOptimizer(x_data, y_data)` (same fvgp) picks between `GPOptimizer` and `VecchiaGPOptimizer` with ν = 3/2 or 5/2 by
+For smooth functions, `InducingGPOptimizer(x_data, y_data)` (same fvgp) is used the same way and is more accurate; its
+hyperparameters are `[variance, D length scales, variance of the functions of one input, D length scales, noise variance]`.
+
+`AutoOptimizer(x_data, y_data)` (same fvgp) picks between `GPOptimizer`, `VecchiaGPOptimizer` and `InducingGPOptimizer` by
 itself in `train()`, and again as the data grow; `.choice.reason` says why. The number and meaning of its
 hyperparameters change with the model, so do not hardcode them; `model="vecchia"` fixes it.
 

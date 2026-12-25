@@ -108,8 +108,10 @@ class GPOptimizer(GPOptimizerBase):
         will be particularly important. In that case, the default Wendland kernel will be computed on
         the cpu or the gpu which will significantly change the compute time depending on the compute
         architecture.
-    kernel_function : Callable, optional
-        A symmetric positive definite covariance function (a kernel)
+    kernel_function : Callable or str, optional
+        With an fvgp newer than 4.11.1 also a name: ``"additive"``, for smooth functions or many inputs,
+        ``"matern52"``, ``"rbf"`` or ``"sle"``; see :py:class:`fvgp.GP`.
+        Otherwise a symmetric positive definite covariance function (a kernel)
         that calculates the covariance between
         data points. It is a function of the form k(x1,x2,hyperparameters, [args]).
         ``args`` is optional and is used to make :py:attr:`fvgp.GP.args` available.

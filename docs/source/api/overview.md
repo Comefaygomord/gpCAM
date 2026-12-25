@@ -8,6 +8,7 @@ gpOptimizer.md
 fvgpOptimizer.md
 transformedOptimizers.md
 vecchiaOptimizer.md
+inducingOptimizer.md
 autoOptimizer.md
 gpMCMC.md
 kernels.md
@@ -19,7 +20,8 @@ Gaussian processes and Bayesian optimization. It is capable of dealing with non-
 input spaces and world-record-holding scaling of exact GPs. The
 [fvgpOptimizer](fvgpOptimizer.md), the multi-task class before 8.7, is deprecated.
 
-For many points in three or more dimensions there is the [VecchiaGPOptimizer](vecchiaOptimizer.md).
+For many points in three or more dimensions there is the [VecchiaGPOptimizer](vecchiaOptimizer.md),
+and for smooth functions the [InducingGPOptimizer](inducingOptimizer.md).
 The [AutoOptimizer](autoOptimizer.md) chooses between these models by itself.
 
 These optimizer classes are a thin Bayesian-optimization layer on top of the

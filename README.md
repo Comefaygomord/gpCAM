@@ -31,9 +31,9 @@
 
 gpCAM [(gpcam.lbl.gov)](https://gpcam.lbl.gov/home) is an API and software designed to make advanced Gaussian Process function approximation and autonomous data acquisition/Bayesian Optimization for experiments and simulations more accurate, faster, simpler, and more widely available. The tool is based on a flexible and powerful Gaussian process regression at the core. The flexibility stems from the modular design of gpCAM which allows the user to implement and import their own Python functions to customize and control almost every aspect of the software. That makes it possible to easily tune the algorithm to account for various kinds of physics and other domain knowledge and to identify and find interesting features, in Euclidean and non-Euclidean spaces. A specialized function optimizer in gpCAM can take advantage of HPC architectures for fast analysis time and reactive autonomous data acquisition. gpCAM broke a 2019 record for the largest exact GP ever run! Below you can see a simple example of how to set up an autonomous experimentation loop.
 
-For thousands to tens of thousands of points in three or more dimensions, `gpcam.VecchiaGPOptimizer` offers the same `ask`/`tell`/`train` loop on an approximation that trains in seconds ([docs](docs/source/api/vecchiaOptimizer.md)).
+For thousands to tens of thousands of points in three or more dimensions, `gpcam.VecchiaGPOptimizer` offers the same `ask`/`tell`/`train` loop on an approximation that trains in seconds ([docs](docs/source/api/vecchiaOptimizer.md)); for smooth functions `gpcam.InducingGPOptimizer` is more accurate ([docs](docs/source/api/inducingOptimizer.md)).
 
-`gpcam.AutoOptimizer` chooses the model for you, from the size of the data and by comparing predictions, and changes it as the data grow; `model="..."` chooses by hand ([docs](docs/source/api/autoOptimizer.md)). Both need an fvgp newer than 4.11.1.
+`gpcam.AutoOptimizer` chooses the model for you, from the size of the data and by comparing predictions, and changes it as the data grow; `model="..."` chooses by hand ([docs](docs/source/api/autoOptimizer.md)). All three need an fvgp newer than 4.11.1.
 
 
 ## Usage

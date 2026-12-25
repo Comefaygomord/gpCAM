@@ -22,6 +22,10 @@ When a user needs a kernel that goes beyond the default ARD Matérn-3/2:
 - Non-Euclidean input spaces (strings, graphs, categorical)
 - Non-stationary behavior (varying length scales)
 
+With an fvgp newer than 4.11.1, two common cases need no custom kernel: `kernel_function="additive"` for smooth functions
+or many inputs (hyperparameters `[variance, D length scales, variance of the sum, D length scales]`), and `"matern52"` or
+`"rbf"` for the default kernel with more smoothness. Leave out bounds and `init_hyperparameters`: the kernels bring their own.
+
 ## Kernel Function Contract
 
 Every gpCAM kernel must satisfy:

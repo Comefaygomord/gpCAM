@@ -10,7 +10,7 @@ gpo.train()                                       # chooses the model, then trai
 new = gpo.ask(bounds, acquisition_function="ucb")["x"]
 gpo.tell(new, measure(new))
 
-gpo.model_name                                    # "gp", "vecchia52", ...
+gpo.model_name                                    # "additive", "vecchia52", ...
 gpo.choice.reason                                 # why
 ```
 
@@ -18,7 +18,7 @@ The choice has two steps. Rules exclude what does not fit the number of points, 
 memory of the computer. If several models are left, each is trained on a part of the data and predicts the
 rest; the one with the best predictive density wins. As the data grow, `train()` repeats
 this and may replace the model: a loop that starts with 20 points and a dense GP continues with nearest neighbors
-beyond 5000 points. [Which model?](https://github.com/Comefaygomord/fvGP/blob/HEAD/docs/source/api/choosing.md) in the
+or inducing points beyond 5000 points. [Which model?](https://github.com/Comefaygomord/fvGP/blob/HEAD/docs/source/api/choosing.md) in the
 documentation of fvGP has the rules and the measurements behind them.
 
 By hand:
