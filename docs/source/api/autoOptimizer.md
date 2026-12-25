@@ -10,7 +10,7 @@ gpo.train()                                       # chooses the model, then trai
 new = gpo.ask(bounds, acquisition_function="ucb")["x"]
 gpo.tell(new, measure(new))
 
-gpo.model_name                                    # "gp", "vecchia52", ...
+gpo.model_name                                    # "gp", "tabular", "vecchia52", ...
 gpo.choice.reason                                 # why
 ```
 
@@ -34,7 +34,7 @@ A model that `fvgp.register_model` adds to the list takes part here as well if i
 `gpcam.auto_optimizer.OPTIMIZERS`.
 
 `"total correlation"`, `"relative information entropy"` and `"gradient"` need the full covariance matrix and so
-`model="gp"` once there are more than 5000 points. AutoOptimizer needs an fvgp newer than 4.11.1.
+`model="gp"` or `"tabular"` once there are more than 5000 points. AutoOptimizer needs an fvgp newer than 4.11.1.
 
 ```{eval-rst}
 .. autoclass:: gpcam.AutoOptimizer

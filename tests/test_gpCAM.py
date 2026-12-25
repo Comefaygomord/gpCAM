@@ -1967,3 +1967,22 @@ def test_args_of_ask_reach_an_existing_gp():
     assert gp.args == {"a": 0.0, "b": 1.0}
     gp.ask(np.array([[0.0, 1.0]]), acquisition_function="target probability", args={"a": 0.5, "b": 1.0})
     assert gp.args == {"a": 0.5, "b": 1.0}
+
+
+def test_tabular_kernel_by_name():
+    """The kernel for irregular data comes from fvgp and is chosen by name; greedy batches copy such a GP."""
+    pytest.importorskip("fvgp.tabular", reason="this fvgp has no tabular kernel")
+    rng = np.random.default_rng(0)
+    x = np.column_stack([10 ** rng.uniform(-3, 1, 40), rng.integers(0, 3, 40)])
+    y = np.log10(x[:, 0]) + 2.0 * (x[:, 1] > 1)
+    gp = GPOptimizer(x, y, kernel_function="tabular")
+    gp.train(max_iter=10)
+    bounds = np.array([[1e-3, 10.0], [0.0, 2.0]])
+    for name in ("expected improvement", "variance"):
+        new = gp.ask(bounds, n=2, acquisition_function=name, max_iter=5)["x"]
+        assert new.shape == (2, 2) and np.all((new >= bounds[:, 0]) & (new <= bounds[:, 1]))
+    gp.tell(new, np.zeros(2), append=True)
+    assert len(gp.x_data) == 42
+    lazy = GPOptimizer(kernel_function="tabular")
+    lazy.tell(x, y)
+    assert np.allclose(lazy.K, GPOptimizer(x, y, kernel_function="tabular").K)
