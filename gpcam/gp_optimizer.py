@@ -109,7 +109,9 @@ class GPOptimizer(GPOptimizerBase):
         the cpu or the gpu which will significantly change the compute time depending on the compute
         architecture.
     kernel_function : Callable or str, optional
-        ``"tabular"`` (needs an fvgp newer than 4.11.1) is a kernel for irregular data: inputs of different kinds,
+        With an fvgp newer than 4.11.1 also a name: ``"additive"``, for smooth functions or many inputs,
+        ``"matern52"``, ``"rbf"`` or ``"sle"``; see :py:class:`fvgp.GP`.
+        ``"tabular"``, with the same fvgp, is a kernel for irregular data: inputs of different kinds,
         skewed or with few distinct values, and outputs with steps. See :py:class:`fvgp.tabular.TabularKernel`.
         Otherwise a symmetric positive definite covariance function (a kernel)
         that calculates the covariance between

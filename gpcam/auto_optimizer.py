@@ -3,6 +3,7 @@ from fvgp import GP
 
 from .gp_optimizer import GPOptimizer
 from .gp_optimizer_base import GPOptimizerBase
+from .inducing_optimizer import InducingGP, InducingGPOptimizer
 from .vecchia_optimizer import VecchiaGP, VecchiaGPOptimizer
 
 try:
@@ -11,7 +12,7 @@ except ImportError:  # pragma: no cover - depends on the installed fvgp
     choose_model = None
 
 # The optimizer for each class of model. A model of fvgp.model_choice is a candidate if its class is listed here.
-OPTIMIZERS = {GP: GPOptimizer, VecchiaGP: VecchiaGPOptimizer}
+OPTIMIZERS = {GP: GPOptimizer, VecchiaGP: VecchiaGPOptimizer, InducingGP: InducingGPOptimizer}
 
 COMPARE_AGAIN = 1.5     # compare the models again once there are this many times more points
 
@@ -20,7 +21,7 @@ class AutoOptimizer:
     """
     ``ask()``, ``tell()`` and ``train()`` with the model that suits the data.
 
-    It stands in front of a :py:class:`gpcam.GPOptimizer` or a :py:class:`gpcam.VecchiaGPOptimizer` (``.optimizer``),
+    It stands in front of a :py:class:`gpcam.GPOptimizer` or one for more points (``.optimizer``),
     passes everything on to it, and replaces it when another model suits the data better. That happens
     only in ``train()``: the rules and the comparison on held-out data of :py:func:`fvgp.choose_model` run when the
     data have grown by half since the last time, or when the present model is no longer meant for so many points.
@@ -37,16 +38,17 @@ class AutoOptimizer:
     x_data, y_data, noise_variances, cost_function, logging, args
         As for :py:class:`gpcam.GPOptimizer`. Without data, the first ``tell()`` builds the model.
     model : str, optional
-        "auto" (default), or the name of a model: "gp", the dense GP; "gp_gpu", the same on a CUDA GPU; "tabular", a
-        dense GP with a kernel for irregular data; "vecchia" or "vecchia52", nearest neighbors, with a Matern kernel of
-        smoothness 3/2 or 5/2; "sle", a GP with the sparse SLE kernel; or another one from
+        "auto" (default), or the name of a model: "gp", the dense GP; "gp_gpu", the same on a CUDA GPU; "additive", a
+        dense GP with a kernel for smooth functions and many inputs; "tabular", one with a kernel for irregular data;
+        "inducing", inducing points, for many points of a smooth function; "vecchia" or "vecchia52", nearest neighbors,
+        with a Matern kernel of smoothness 3/2 or 5/2; "sle", a GP with the sparse SLE kernel; or another one from
         ``fvgp.model_choice.MODELS`` whose class has an optimizer in ``gpcam.auto_optimizer.OPTIMIZERS``.
     kwargs
         Further arguments of the optimizer of that model.
 
     Attributes
     ----------
-    optimizer : GPOptimizer or VecchiaGPOptimizer
+    optimizer : GPOptimizer or VecchiaGPOptimizer or InducingGPOptimizer
         The optimizer at work. Acquisition functions that are callables get it as their second argument.
     model_name : str or None
         The name of its model; None before there are data.

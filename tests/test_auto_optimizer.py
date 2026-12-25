@@ -5,9 +5,10 @@ import pickle
 import numpy as np
 import pytest
 
-from gpcam import AutoOptimizer, GPOptimizer, VecchiaGPOptimizer
+from gpcam import AutoOptimizer, GPOptimizer, InducingGPOptimizer
 
 model_choice = pytest.importorskip("fvgp.model_choice", reason="this fvgp has no choose_model")
+pytest.importorskip("fvgp.inducing_gp", reason="this fvgp has no InducingGP")
 pytestmark = [pytest.mark.filterwarnings("ignore:No noise function"), pytest.mark.filterwarnings("ignore:Hyperparam")]
 BOUNDS = np.array([[0.0, 1.0], [0.0, 1.0]])
 
@@ -20,7 +21,6 @@ def _data(n=60, seed=0):
     return x, _hill(x) + 1e-3 * np.random.default_rng(seed + 1).standard_normal(n)
 
 
-DENSE = ("gp", "tabular")      # dense GPs of fvgp's list; an older fvgp has the first one only
 
 
 def _cost(origin, x): return np.ones(len(x))
@@ -37,15 +37,15 @@ def test_loop_replaces_the_model(small):
     gp = AutoOptimizer(cost_function=_cost, args={"a": 0.5, "b": 1.0})
     assert gp.x_data is None and gp.model_name is None
     gp.tell(x, y)
-    assert isinstance(gp.optimizer, GPOptimizer) and gp.model_name == "gp" and gp.choice is None
+    assert isinstance(gp.optimizer, GPOptimizer) and gp.model_name == "additive" and gp.choice is None
     gp.train()
-    assert isinstance(gp.optimizer, GPOptimizer) and gp.model_name in DENSE and gp.choice.reason
+    assert set(gp.choice.scores) == {"additive", "gp", "tabular"} and gp.model_name == "additive"
     new = gp.ask(BOUNDS, n=10)["x"]
     gp.tell(new, _hill(new))
-    assert gp.model_name in DENSE                                   # nothing changes outside train()
+    assert gp.model_name == "additive"                              # nothing changes outside train()
     gp.train()
-    assert isinstance(gp.optimizer, VecchiaGPOptimizer) and gp.model_name == "vecchia52"
-    assert set(gp.choice.scores) == {"vecchia", "vecchia52"}
+    assert isinstance(gp.optimizer, InducingGPOptimizer) and gp.model_name == "inducing"
+    assert set(gp.choice.scores) == {"vecchia", "vecchia52", "inducing"}
     assert len(gp.x_data) == 55 and np.allclose(gp.y_data[-10:], _hill(new))
     assert gp.cost_function is _cost and gp.args == {"a": 0.5, "b": 1.0}
     assert np.abs(gp.posterior_mean(x)["m(x)"] - y).max() < 0.05
@@ -67,7 +67,7 @@ def test_compares_again_only_with_half_as_many_points_more(small):
     assert gp.choice is not first and np.array_equal(gp.noise_variances, np.full(100, 1e-6))
     gp.tell(x[:20], y[:20], noise_variances=np.full(20, 1e-6), append=False)
     gp.train()                                                      # other data, few of them
-    assert gp.model_name in DENSE
+    assert gp.model_name == "gp" and "too few" in gp.choice.reason
 
 
 def test_by_hand(small):
@@ -101,7 +101,7 @@ def test_optimize():
     def measure(x): return _hill(np.asarray(x).reshape(-1, 2)), np.full(len(np.asarray(x).reshape(-1, 2)), 1e-4)
     gp = AutoOptimizer()
     found = gp.optimize(func=measure, search_space=BOUNDS, max_iter=3, train_at=(12,))
-    assert len(found["trace x"]) == 13 and gp.model_name in DENSE
+    assert len(found["trace x"]) == 13 and gp.model_name == "gp"
 
 
 def test_settings_copies_and_pickles():
@@ -110,6 +110,6 @@ def test_settings_copies_and_pickles():
     gp.cost_function, gp.args = _cost, {"a": 1}
     assert gp.optimizer.cost_function is _cost and gp.optimizer.args == {"a": 1}
     for other in (copy.deepcopy(gp), pickle.loads(pickle.dumps(gp))):
-        assert other.optimizer is not gp.optimizer and other.model_name == "gp"
+        assert other.optimizer is not gp.optimizer and other.model_name == "additive"
         assert np.allclose(other.posterior_mean(x)["m(x)"], gp.posterior_mean(x)["m(x)"])
     with pytest.raises(AttributeError): gp.no_such_thing
