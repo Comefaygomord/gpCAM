@@ -37,7 +37,7 @@ def test_loop_replaces_the_model(small):
     gp.tell(x, y)
     assert isinstance(gp.optimizer, GPOptimizer) and gp.model_name == "additive" and gp.choice is None
     gp.train()
-    assert set(gp.choice.scores) == {"additive", "gp"} and gp.model_name == "additive"
+    assert set(gp.choice.scores) == {"additive", "gp", "tabular"} and gp.model_name == "additive"
     new = gp.ask(BOUNDS, n=10)["x"]
     gp.tell(new, _hill(new))
     assert gp.model_name == "additive"                              # nothing changes outside train()
@@ -65,7 +65,7 @@ def test_compares_again_only_with_half_as_many_points_more(small):
     assert gp.choice is not first and np.array_equal(gp.noise_variances, np.full(100, 1e-6))
     gp.tell(x[:20], y[:20], noise_variances=np.full(20, 1e-6), append=False)
     gp.train()                                                      # other data, few of them
-    assert gp.model_name == "gp" and "only model" in gp.choice.reason
+    assert gp.model_name == "gp" and "too few" in gp.choice.reason
 
 
 def test_by_hand(small):
