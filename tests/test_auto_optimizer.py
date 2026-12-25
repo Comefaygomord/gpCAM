@@ -5,10 +5,11 @@ import pickle
 import numpy as np
 import pytest
 
+from fvgp import GP
 from gpcam import AutoOptimizer, GPOptimizer, InducingGPOptimizer
 
 model_choice = pytest.importorskip("fvgp.model_choice", reason="this fvgp has no choose_model")
-pytest.importorskip("fvgp.inducing_gp", reason="this fvgp has no InducingGP")
+InducingGP = pytest.importorskip("fvgp.inducing_gp", reason="this fvgp has no InducingGP").InducingGP
 pytestmark = [pytest.mark.filterwarnings("ignore:No noise function"), pytest.mark.filterwarnings("ignore:Hyperparam")]
 BOUNDS = np.array([[0.0, 1.0], [0.0, 1.0]])
 
@@ -51,6 +52,22 @@ def test_loop_replaces_the_model(small):
     assert np.abs(gp.posterior_mean(x)["m(x)"] - y).max() < 0.05
     for acquisition in ("ucb", "target probability", lambda x, gpo: gpo.posterior_mean(x)["m(x)"]):
         assert gp.ask(BOUNDS, acquisition_function=acquisition)["x"].shape == (1, 2)
+
+
+def test_training_goes_on_from_the_comparison(small, monkeypatch):
+    if not hasattr(model_choice.Choice, "trained"): pytest.skip("this fvgp has no Choice.trained")
+    for n in (45, 60):                                        # the model stays, or is replaced
+        x, y = _data(n)
+        gp = AutoOptimizer(x[:45], y[:45])
+        if n > 45: gp.tell(x[45:], y[45:])
+        started = []
+        for cls in (GP, InducingGP):
+            monkeypatch.setattr(cls, "_resume", lambda self, trained, old=cls._resume:
+                                started.append(self.hyperparameters.copy()) or old(self, trained))
+        gp.train()
+        assert np.array_equal(started[-1], gp.choice.trained.hyperparameters)
+        monkeypatch.undo()
+        monkeypatch.setattr(model_choice, "DENSE_MAX_POINTS", 50)
 
 
 def test_compares_again_only_with_half_as_many_points_more(small):

@@ -75,12 +75,14 @@ class AutoOptimizer:
         """The named model, or the first one that the rules allow; ``train()`` compares."""
         return candidates(x, y, OPTIMIZERS)[0] if self.model == "auto" else named_model(self.model)
 
-    def _build(self, model, x, y, noise_variances, settings=None):
+    def _build(self, model, x, y, noise_variances, settings=None, trained=None):
         if settings is None:
             settings = {name: getattr(self.optimizer, name) for name in ("cost_function", "logging", "args")}
+        if trained is not None: settings["init_hyperparameters"] = trained.hyperparameters
         self.optimizer = OPTIMIZERS[model.cls](x, y, noise_variances=noise_variances,
                                                **{**model.kwargs, **self._kwargs, **settings})
         self.model_name = model.name
+        if trained is not None: getattr(self.optimizer, "model", self.optimizer)._resume(trained)
 
     def tell(self, x, y, noise_variances=None, append=True, **kwargs):
         """See :py:meth:`gpcam.GPOptimizer.tell`."""
@@ -105,8 +107,13 @@ class AutoOptimizer:
         self.choice = choose_model(x, y, noise_variances, classes=OPTIMIZERS)
         self._compared_at = len(x)
         # more than one output is only for the class at work, which holds such data in a form of its own
+        trained = getattr(self.choice, "trained", None)     # where the comparison ended: training goes on from there
         if self.choice.model.name != self.model_name:
-            self._build(self.choice.model, x, np.reshape(y, -1), noise_variances)
+            self._build(self.choice.model, x, np.reshape(y, -1), noise_variances, trained=trained)
+        elif trained is not None:
+            gp = getattr(self.optimizer, "model", self.optimizer)
+            gp.set_hyperparameters(trained.hyperparameters)
+            gp._resume(trained)
 
     optimize = GPOptimizerBase.optimize     # the loop of tell(), ask() and train() above
 
