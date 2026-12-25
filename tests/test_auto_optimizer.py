@@ -65,7 +65,7 @@ def test_compares_again_only_with_half_as_many_points_more(small):
     assert gp.choice is not first and np.array_equal(gp.noise_variances, np.full(100, 1e-6))
     gp.tell(x[:20], y[:20], noise_variances=np.full(20, 1e-6), append=False)
     gp.train()                                                      # other data, few of them
-    assert gp.model_name == "additive"
+    assert gp.model_name == "gp" and "only model" in gp.choice.reason
 
 
 def test_by_hand(small):
@@ -99,7 +99,7 @@ def test_optimize():
     def measure(x): return _hill(np.asarray(x).reshape(-1, 2)), np.full(len(np.asarray(x).reshape(-1, 2)), 1e-4)
     gp = AutoOptimizer()
     found = gp.optimize(func=measure, search_space=BOUNDS, max_iter=3, train_at=(12,))
-    assert len(found["trace x"]) == 13 and gp.model_name == "additive"
+    assert len(found["trace x"]) == 13 and gp.model_name == "gp"
 
 
 def test_settings_copies_and_pickles():
