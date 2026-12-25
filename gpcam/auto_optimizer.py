@@ -38,9 +38,10 @@ class AutoOptimizer:
     x_data, y_data, noise_variances, cost_function, logging, args
         As for :py:class:`gpcam.GPOptimizer`. Without data, the first ``tell()`` builds the model.
     model : str, optional
-        "auto" (default), or the name of a model: "gp", the dense GP; "additive", the same with the kernel
-        for smooth functions and many inputs; "inducing", inducing points, for many points of a smooth function;
-        "vecchia" or "vecchia52", nearest neighbors, with a Matern kernel of smoothness 3/2 or 5/2; "sle", a GP with the sparse SLE kernel; or another one from
+        "auto" (default), or the name of a model: "gp", the dense GP; "gp_gpu", the same on a CUDA GPU; "additive", a
+        dense GP with a kernel for smooth functions and many inputs; "tabular", one with a kernel for irregular data;
+        "inducing", inducing points, for many points of a smooth function; "vecchia" or "vecchia52", nearest neighbors,
+        with a Matern kernel of smoothness 3/2 or 5/2; "sle", a GP with the sparse SLE kernel; or another one from
         ``fvgp.model_choice.MODELS`` whose class has an optimizer in ``gpcam.auto_optimizer.OPTIMIZERS``.
     kwargs
         Further arguments of the optimizer of that model.

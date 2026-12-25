@@ -15,8 +15,8 @@ Automatic choice of the model
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 * **New class AutoOptimizer**, for an fvgp newer than 4.11.1: ``ask()``, ``tell()`` and ``train()`` with the model
-  that suits the data. ``train()`` picks between the dense GP, ``VecchiaGPOptimizer`` and ``InducingGPOptimizer``,
-  by the number of points and the memory and then by comparing predictions of held-out data
+  that suits the data. ``train()`` picks between the dense GP with one of three kernels, ``VecchiaGPOptimizer`` and
+  ``InducingGPOptimizer``, by the number of points and the memory and then by comparing predictions of held-out data
   (``fvgp.choose_model``), and does so again as the data grow. ``AutoOptimizer(x, y, model="vecchia")`` chooses by hand;
   ``GPOptimizer`` and the other classes are unchanged.
 
@@ -26,7 +26,13 @@ Smooth functions and many dimensions
 * **New class InducingGPOptimizer**, for an fvgp newer than 4.11.1: ``ask()``, ``tell()`` and ``train()`` with
   ``fvgp.InducingGP``, for thousands to a hundred thousand points of a smooth function.
 * ``GPOptimizer(x, y, kernel_function="additive")``, with the same fvgp, is the choice for smooth functions or many
-  inputs and up to a few thousand points. ``AutoOptimizer`` tries both by itself.
+  inputs and up to a few thousand points. ``AutoOptimizer`` tries it by itself.
+
+Irregular data
+~~~~~~~~~~~~~~
+
+* ``GPOptimizer(..., kernel_function="tabular")`` works with an fvgp newer than 4.11.1. The kernel sees the inputs and
+  their ranks, and models a smooth and a rough part: for skewed or categorical-like inputs and outputs with steps.
 
 Many points in many dimensions
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

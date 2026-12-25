@@ -22,9 +22,19 @@ When a user needs a kernel that goes beyond the default ARD Matérn-3/2:
 - Non-Euclidean input spaces (strings, graphs, categorical)
 - Non-stationary behavior (varying length scales)
 
+## Smooth functions or many inputs: try `kernel_function="additive"` first
+
 With an fvgp newer than 4.11.1, two common cases need no custom kernel: `kernel_function="additive"` for smooth functions
 or many inputs (hyperparameters `[variance, D length scales, variance of the sum, D length scales]`), and `"matern52"` or
 `"rbf"` for the default kernel with more smoothness. Leave out bounds and `init_hyperparameters`: the kernels bring their own.
+
+## Irregular data: try `kernel_function="tabular"` first
+
+With an fvgp newer than 4.11.1, `GPOptimizer(x, y, kernel_function="tabular")` needs no design work. Suggest it when
+inputs are skewed (concentrations, prices), take few distinct values, or when the output has steps. It adds the ranks of
+the inputs to the inputs and sums a Matérn-3/2 and a Matérn-1/2 kernel, each with its own length scales. Give no
+`init_hyperparameters` and no bounds: `[s1, l1 (2D), s2, l2 (2D), noise]` are filled in and trained. It is dense (no
+`gp2Scale`), for one output or `"independent"` outputs, and trains more slowly than the default kernel.
 
 ## Kernel Function Contract
 

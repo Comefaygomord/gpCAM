@@ -21,6 +21,8 @@ def _data(n=60, seed=0):
     return x, _hill(x) + 1e-3 * np.random.default_rng(seed + 1).standard_normal(n)
 
 
+
+
 def _cost(origin, x): return np.ones(len(x))
 
 

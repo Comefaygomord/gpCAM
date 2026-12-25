@@ -111,6 +111,8 @@ class GPOptimizer(GPOptimizerBase):
     kernel_function : Callable or str, optional
         With an fvgp newer than 4.11.1 also a name: ``"additive"``, for smooth functions or many inputs,
         ``"matern52"``, ``"rbf"`` or ``"sle"``; see :py:class:`fvgp.GP`.
+        ``"tabular"``, with the same fvgp, is a kernel for irregular data: inputs of different kinds,
+        skewed or with few distinct values, and outputs with steps. See :py:class:`fvgp.tabular.TabularKernel`.
         Otherwise a symmetric positive definite covariance function (a kernel)
         that calculates the covariance between
         data points. It is a function of the form k(x1,x2,hyperparameters, [args]).
